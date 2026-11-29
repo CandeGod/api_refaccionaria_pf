@@ -8,6 +8,7 @@ public record RefaccionVista(
     String categoria,
     String codigo,
     String nombre,
+    String marca,
     String descripcion,
     BigDecimal precio,
     int existencias

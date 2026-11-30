@@ -1,14 +1,10 @@
-<?xml version="1.0" encoding="UTF-8" ?>
-<Shell
-    x:Class="RefaccionariaApp.AppShell"
-    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:local="clr-namespace:RefaccionariaApp"
-    Title="RefaccionariaApp">
-
-    <ShellContent
-        Title="Home"
-        ContentTemplate="{DataTemplate local:MainPage}"
-        Route="MainPage" />
-
+<?xml version="1.0" encoding="utf-8" ?>
+<Shell xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+       xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+       xmlns:v="clr-namespace:RefaccionariaApp.Vistas"
+       x:Class="RefaccionariaApp.AppShell">
+    <TabBar>
+        <ShellContent Title="Catálogo" Route="catalogo"
+                      ContentTemplate="{DataTemplate v:CatalogoPage}" />
+    </TabBar>
 </Shell>

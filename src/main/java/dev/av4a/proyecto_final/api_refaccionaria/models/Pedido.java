@@ -45,7 +45,7 @@ public class Pedido {
     @Column(name = "Longitud")
     private BigDecimal longitud;
 
-    @Column(name = "DistaciaKm", precision = 9, scale = 3)
+    @Column(name = "DistanciaKm", precision = 9, scale = 3)
     private BigDecimal distanciaKm;
 
     @Column(name = "FechaCierre")

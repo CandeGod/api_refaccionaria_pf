@@ -36,8 +36,8 @@ public final class Datos {
         }
 
         public record Item(
-                        @NotBlank @Size(max = 120) String nombreCliente,
-                        @NotEmpty List<@NotNull @Valid Item> detalles) {
+                        @NotNull @Positive Integer idRefaccion,
+                        @NotNull @Positive Integer cantidad) {
         }
 
         public record NuevoPedido(

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:RefaccionariaApp.ViewModels"
+    xmlns:m="clr-namespace:RefaccionariaApp.Modelos"
+    x:Class="RefaccionariaApp.Vistas.DetallePedidoPage"
+    x:DataType="vm:DetallePedidoVM" Title="Detalle del pedido">
+
+    <Grid Padding="12" RowDefinitions="Auto,*,*,Auto" RowSpacing="6">
+        <VerticalStackLayout Spacing="3">
+            <Label Text="{Binding Sesion.Titulo}" FontAttributes="Bold" FontSize="18" />
+            <Label Text="{Binding Sesion.EstadoTexto, StringFormat='Estado: {0}'}" />
+            <Label Text="{Binding Total, StringFormat='Total confirmado: {0:F2} MXN'}" />
+            <ProgressBar Progress="{Binding Sesion.Fraccion}" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <Label Text="{Binding Sesion.Porcentaje, StringFormat='{0}%'}" />
+                <Label Grid.Column="1" Text="{Binding Sesion.Restantes, StringFormat='Restan {0} s'}" />
+            </Grid>
+            <Label Text="{Binding Sesion.EnvioTexto}" />
+        </VerticalStackLayout>
+
+        <CollectionView Grid.Row="1" ItemsSource="{Binding Lineas}">
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="m:Linea">
+                    <VerticalStackLayout Padding="4">
+                        <Label Text="{Binding Nombre}" FontAttributes="Bold" />
+                        <Label Text="{Binding Resumen}" />
+                    </VerticalStackLayout>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <ScrollView Grid.Row="2">
+            <VerticalStackLayout Spacing="4">
+                <Button Text="Actualizar pedido" Command="{Binding Actualizar}" />
+                <Button Text="Iniciar o reanudar" Command="{Binding Continuar}"
+                        IsVisible="{Binding Sesion.PuedeContinuar}" />
+                <Button Text="Cancelar pedido" Command="{Binding Cancelar}"
+                        IsEnabled="{Binding Sesion.PuedeCancelar}" />
+
+                <VerticalStackLayout IsVisible="{Binding Sesion.PuedeElegir}" Spacing="4">
+                    <Button Text="Entregar en sucursal" Command="{Binding Sucursal}" />
+                    <Entry Placeholder="Calle, número y localidad" Text="{Binding TextoDomicilio}" />
+                    <Button Text="Buscar domicilio" Command="{Binding Buscar}" />
+                    <Picker Title="Selecciona la dirección" ItemsSource="{Binding Destinos}"
+                            SelectedItem="{Binding Elegido}" />
+                    <Button Text="Ver punto en OpenStreetMap" Command="{Binding Mapa}" />
+                    <Button Text="Enviar a domicilio" Command="{Binding Enviar}" />
+                    <Button Text="Powered by Geoapify" Command="{Binding Creditos}" />
+                    <Label Text="© OpenStreetMap contributors" FontSize="12" />
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <VerticalStackLayout Grid.Row="3">
+            <Label Text="{Binding Mensaje}" />
+            <Label Text="{Binding Sesion.Aviso}" />
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

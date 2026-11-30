@@ -4,7 +4,14 @@
        xmlns:v="clr-namespace:RefaccionariaApp.Vistas"
        x:Class="RefaccionariaApp.AppShell">
     <TabBar>
-        <ShellContent Title="Catálogo" Route="catalogo"
-                      ContentTemplate="{DataTemplate v:CatalogoPage}" />
+        <ShellContent Title="Catálogo"
+                Route="catalogo"
+                      ContentTemplate="{DataTemplate v:CatalogoPage}"/>
+        <ShellContent Title="Nuevo pedido"
+                Route="nuevo"
+                      ContentTemplate="{DataTemplate v:NuevoPedidoPage}"/>
+        <ShellContent Title="Pedidos"
+                Route="pedidos"
+                      ContentTemplate="{DataTemplate v:PedidosPage}"/>
     </TabBar>
 </Shell>

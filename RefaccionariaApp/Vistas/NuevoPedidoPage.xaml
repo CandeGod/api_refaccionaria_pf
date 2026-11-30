@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:RefaccionariaApp.ViewModels"
+    x:Class="RefaccionariaApp.Vistas.NuevoPedidoPage"
+    x:DataType="vm:NuevoPedidoVM" Title="Nuevo pedido">
+
+    <Grid Padding="12" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <VerticalStackLayout Spacing="4">
+            <Entry Placeholder="Nombre del cliente" Text="{Binding Cliente}" />
+            <Grid ColumnDefinitions="*,Auto">
+                <Picker Title="Refacción" ItemsSource="{Binding Piezas}" SelectedItem="{Binding Pieza}" />
+                <Button Grid.Column="1" Text="Actualizar" Command="{Binding Cargar}" />
+            </Grid>
+            <Label Text="{Binding Pieza.Resumen}" />
+            <Grid ColumnDefinitions="*,Auto">
+                <Entry Placeholder="Cantidad" Keyboard="Numeric" Text="{Binding CantidadTexto}" />
+                <Button Grid.Column="1" Text="Agregar" Command="{Binding Agregar}" />
+            </Grid>
+        </VerticalStackLayout>
+
+        <CollectionView Grid.Row="1" ItemsSource="{Binding Carrito}" SelectionMode="Single"
+                        SelectedItem="{Binding LineaElegida}" EmptyView="El pedido está vacío">
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:LineaCarrito">
+                    <VerticalStackLayout Padding="6">
+                        <Label Text="{Binding Pieza.Titulo}" FontAttributes="Bold" />
+                        <Label Text="{Binding Resumen}" />
+                    </VerticalStackLayout>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <VerticalStackLayout Grid.Row="2">
+            <Label Text="{Binding Total, StringFormat='Total estimado: {0:F2} MXN'}" />
+            <Grid ColumnDefinitions="*,*">
+                <Button Text="Quitar línea" Command="{Binding Quitar}" />
+                <Button Grid.Column="1" Text="Confirmar pedido" Command="{Binding Confirmar}" />
+            </Grid>
+            <Label Text="{Binding Mensaje}" />
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

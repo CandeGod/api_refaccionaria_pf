@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:RefaccionariaApp.ViewModels"
+    xmlns:s="clr-namespace:RefaccionariaApp.Simulacion"
+    x:Class="RefaccionariaApp.Vistas.PedidosPage"
+    x:DataType="vm:PedidosVM" Title="Pedidos">
+
+    <Grid Padding="12" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="6">
+        <Button Text="Actualizar" Command="{Binding Actualizar}" />
+
+        <CollectionView Grid.Row="1" ItemsSource="{Binding Lista}"
+                        SelectedItem="{Binding Elegido}" SelectionMode="Single"
+                        EmptyView="Sin pedidos">
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="s:SesionPedido">
+                    <VerticalStackLayout Padding="6" Spacing="3">
+                        <Label Text="{Binding Titulo}" FontAttributes="Bold" />
+                        <Label Text="{Binding EstadoTexto}" />
+                        <ProgressBar Progress="{Binding Fraccion}" />
+                        <Label Text="{Binding Porcentaje, StringFormat='{0}%'}" />
+                    </VerticalStackLayout>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <Button Grid.Row="2" Text="Abrir pedido seleccionado" Command="{Binding Abrir}" />
+        <Label Grid.Row="3" Text="{Binding Mensaje}" />
+    </Grid>
+</ContentPage>

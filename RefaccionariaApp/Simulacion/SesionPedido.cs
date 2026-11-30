@@ -5,97 +5,85 @@ using System.Threading.Tasks;
 
 namespace RefaccionariaApp.Simulacion
 {
-    public class SesionPedido : Observable
+    public sealed class SesionPedido(int id) : Observable
+{
+    public int Id { get; } = id;
+    public Cabecera? Pedido { get; private set; }
+    public int Porcentaje { get; private set; }
+    public int Restantes { get; private set; }
+
+    public double Fraccion => Porcentaje / 100.0;
+    public string Titulo => $"#{Id} · {Pedido?.NombreCliente}";
+    public string Aviso { get; internal set; } = "";
+    public bool Activa { get; internal set; }
+    public bool Cancelando { get; internal set; }
+
+    public string EstadoTexto => Pedido?.Estado switch
     {
-        public int Id { get; }
-        public Cabecera? Pedido { get; private set; }
-        public int Porcentaje { get; private set; }
-        public int Restantes { get; private set; }
-        public string Aviso { get; internal set; } = "";
+        Estado.PENDIENTE => "Pendiente",
+        Estado.RECOLECCION => "Recoleccion de refacciones",
+        Estado.VERIFICACION => "verificacion de productos",
+        Estado.EMPAQUETADO => "Empaquetado",
+        Estado.LISTO => "Listo para entregar",
+        Estado.EN_CAMINO => "En camino",
+        Estado.ENTREGADO => "Entregado",
+        Estado.CANCELADO => "Cancelado",
+        _ => ""
+    };
 
-        internal CancellationTokenSource? Fuente { get; set; }
-        internal Task Tarea { get; set; } = Task.CompletedTask;
-        internal bool Cancelando { get; set; }
+    public bool PuedeContinuar => !Activa && !Cancelando && Pedido?.Estado is
+        Estado.PENDIENTE or Estado.RECOLECCION or Estado.VERIFICACION
+        or Estado.EMPAQUETADO or Estado.EN_CAMINO;
 
-        public bool Activa => Fuente != null;
+    public bool PuedeElegir =>
+        !Activa && !Cancelando && Pedido?.Estado == Estado.LISTO;
 
-        public SesionPedido(int id)
-        {
-            Id = id;
-        }
+    public bool PuedeCancelar => !Cancelando && Pedido is not null
+        && Pedido.Estado is not (Estado.CANCELADO or Estado.ENTREGADO);
 
-        public double Fraccion => Porcentaje / 100.0;
-        public string Titulo => $"#{Id} · {Pedido?.NombreCliente}";
+    public string EnvioTexto => Pedido?.MetodoEntrega == MetodoEntrega.DOMICILIO
+        ? $"{Pedido.Domicilio}\n{Pedido.DistanciaKm:0.000} km · {Pedido.DuracionEnvioSegundos} s de simulacion"
+        : "";
 
-        public string EstadoTexto => Pedido?.Estado switch
-        {
-            Estado.PENDIENTE => "Pendiente",
-            Estado.RECOLECCION => "Recoleccion",
-            Estado.VERIFICACION => "Verificacion",
-            Estado.EMPAQUETADO => "Empaquetado",
-            Estado.LISTO => "Listo para entregar",
-            Estado.EN_CAMINO => "En camino",
-            Estado.ENTREGADO => "Entregado",
-            Estado.CANCELADO => "Cancelado",
-            _ => ""
-        };
+    private static long reloj;
+    private long revision;
 
-        public bool PuedeElegir =>
-            !Activa && !Cancelando && Pedido?.Estado == Estado.LISTO;
+    public static long Marca() => Interlocked.Read(ref reloj);
 
-        public bool PuedeContinuar =>
-            !Activa && !Cancelando && Pedido?.Estado is
-                Estado.PENDIENTE or Estado.RECOLECCION or Estado.VERIFICACION
-                or Estado.EMPAQUETADO or Estado.EN_CAMINO;
-
-        public bool PuedeCancelar =>
-            !Cancelando && Pedido != null &&
-            Pedido.Estado is not (Estado.CANCELADO or Estado.ENTREGADO);
-
-        public string EnvioTexto => Pedido?.MetodoEntrega == MetodoEntrega.DOMICILIO
-            ? $"{Pedido.Domicilio} · {Pedido.DistanciaKm:0.000} km · {Pedido.DuracionEnvioSegundos} s"
-            : "";
-
-        public void DesdeLectura(Cabecera pedido)
-        {
-            if (Activa || Cancelando) return;
-
-            if (Pedido != null && pedido.Estado <= Pedido.Estado) return;
-
-            Fijar(pedido);
-        }
-
-        internal void Fijar(Cabecera pedido)
-        {
-            Pedido = pedido;
-
-            Porcentaje = pedido.Estado switch
-            {
-                Estado.RECOLECCION => 1,
-                Estado.VERIFICACION => 41,
-                Estado.EMPAQUETADO => 71,
-                Estado.LISTO or Estado.ENTREGADO => 100,
-                Estado.CANCELADO => Porcentaje,
-                _ => 0
-            };
-
-            Restantes = pedido.Estado == Estado.EN_CAMINO
-                ? pedido.DuracionEnvioSegundos ?? 0
-                : 0;
-
-            Cambiar();
-        }
-
-        internal void Reportar(Avance avance)
-        {
-            if (Pedido?.Estado != avance.Estado || avance.Porcentaje < Porcentaje)
-                return;
-
-            Porcentaje = avance.Porcentaje;
-            Restantes = avance.Restantes;
-            Cambiar();
-        }
-
-        internal void Cambiar() => Todo();
+    public void DesdeLectura(Cabecera p, long marca)
+    {
+        // Una consulta anterior no debe hacer retroceder una simulación.
+        if (!Activa && !Cancelando && revision <= marca) Fijar(p);
     }
+
+    internal void Fijar(Cabecera p)
+    {
+        Pedido = p;
+        Porcentaje = p.Estado switch
+        {
+            Estado.RECOLECCION => 1,
+            Estado.VERIFICACION => 41,
+            Estado.EMPAQUETADO => 71,
+            Estado.LISTO or Estado.ENTREGADO => 100,
+            Estado.CANCELADO => Porcentaje,
+            _ => 0
+        };
+        Restantes = p.Estado == Estado.EN_CAMINO ? p.DuracionEnvioSegundos ?? 0 : 0;
+        Cambiar();
+    }
+
+    internal void Reportar(Avance a)
+    {
+        if (Pedido?.Estado != a.Estado || a.Porcentaje < Porcentaje) return;
+        Porcentaje = a.Porcentaje;
+        Restantes = a.Restantes;
+        Cambiar();
+    }
+
+    internal void Cambiar()
+    {
+        revision = Interlocked.Increment(ref reloj);
+        Todo();
+    }
+}
 }

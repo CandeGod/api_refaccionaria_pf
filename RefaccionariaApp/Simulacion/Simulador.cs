@@ -14,185 +14,178 @@ namespace RefaccionariaApp.Simulacion
         Task Cancelar(int id);
     }
 
-    public class Simulador : ISimulador
+    public sealed class Simulador(TiendaApi api) : ISimulador
     {
-        private readonly TiendaApi api;
-        private readonly Dictionary<int, SesionPedido> sesiones = new();
-
-        private readonly List<EtapaSimulacion> etapas = new()
-    {
-        new Recoleccion(),
-        new Verificacion(),
-        new Empaquetado()
-    };
-
-        public Simulador(TiendaApi api)
+        private sealed class Trabajo
         {
-            this.api = api;
+            public CancellationTokenSource Fuente { get; } = new();
+            public TaskCompletionSource Fin { get; } =
+                new(TaskCreationOptions.RunContinuationsAsynchronously);
         }
+
+        private readonly object puerta = new();
+        private readonly Dictionary<int, Trabajo> activos = [];
+        private readonly Dictionary<int, SesionPedido> sesiones = [];
+
+        private readonly List<EtapaSimulacion> etapas =
+            [new Recoleccion(), new Verificacion(), new Empaquetado()];
 
         public SesionPedido Sesion(int id)
         {
-            lock (sesiones)
+            lock (puerta)
             {
                 if (!sesiones.TryGetValue(id, out var sesion))
-                {
-                    sesion = new SesionPedido(id);
-                    sesiones.Add(id, sesion);
-                }
+                    sesiones[id] = sesion = new SesionPedido(id);
 
                 return sesion;
             }
         }
 
-        public Task Ejecutar(int id, AccionPedido accion, Destino? destino = null)
+        public async Task Ejecutar(int id, AccionPedido accion, Destino? destino = null)
         {
-            var s = Sesion(id);
+            var sesion = Sesion(id);
+            var trabajo = new Trabajo();
 
-            if (s.Activa || s.Cancelando)
-                return Task.CompletedTask;
-
-            s.Fuente = new CancellationTokenSource();
-            s.Aviso = "";
-            s.Cambiar();
-
-            s.Tarea = Procesar(s, accion, destino, s.Fuente.Token);
-            return s.Tarea;
-        }
-
-        private async Task Procesar(
-            SesionPedido s,
-            AccionPedido accion,
-            Destino? destino,
-            CancellationToken token)
-        {
-            IProgress<Avance> progreso = new Progress<Avance>(avance =>
+            lock (puerta)
             {
-                if (!token.IsCancellationRequested && s.Fuente?.Token == token)
-                    s.Reportar(avance);
-            });
+                if (sesion.Cancelando || !activos.TryAdd(id, trabajo))
+                {
+                    trabajo.Fuente.Dispose();
+                    return;
+                }
+            }
+
+            sesion.Activa = true;
+            sesion.Aviso = "";
+            sesion.Cambiar();
+            var ct = trabajo.Fuente.Token;
+
+            IProgress<Avance> progreso = new Progress<Avance>(avance =>
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    lock (puerta)
+                    {
+                        if (ct.IsCancellationRequested || activos.GetValueOrDefault(id) != trabajo)
+                            return;
+                    }
+                    sesion.Reportar(avance);
+                }));
 
             try
             {
-                var detalle = await api.Detalle(s.Id, token);
-                var pedido = detalle.Pedido;
-                s.Fijar(pedido);
-
-                if (accion == AccionPedido.Sucursal)
+                await Task.Run(async () =>
                 {
-                    s.Fijar(await api.Recoger(s.Id, token));
-                    return;
-                }
+                    var detalle = await api.Detalle(id, ct);
+                    var pedido = detalle.Pedido;
 
-                if (accion == AccionPedido.Domicilio)
-                {
-                    if (destino == null)
-                        throw new ArgumentException("Selecciona un domicilio.");
+                    Task Mostrar(Cabecera c) => MainThread.InvokeOnMainThreadAsync(() =>
+                    {
+                        if (!ct.IsCancellationRequested) sesion.Fijar(c);
+                    });
 
-                    pedido = await api.Despachar(s.Id, destino, token);
-                }
+                    await Mostrar(pedido);
 
-                if (pedido.Estado == Estado.EN_CAMINO)
-                {
-                    await Animar(new Envio(), pedido, detalle, progreso, token);
+                    if (accion == AccionPedido.Sucursal)
+                    {
+                        await Mostrar(await api.Recoger(id, ct));
+                        return;
+                    }
 
-                    token.ThrowIfCancellationRequested();
-                    s.Fijar(await api.Entregar(s.Id, token));
-                    return;
-                }
+                    if (accion == AccionPedido.Domicilio)
+                    {
+                        if (destino is null) throw new ArgumentException("Elige un domicilio.");
+                        pedido = await api.Despachar(id, destino, ct);
+                        await Mostrar(pedido);
+                    }
 
-                if (pedido.Estado >= Estado.LISTO) return;
+                    if (pedido.Estado == Estado.EN_CAMINO)
+                    {
+                        await new Envio().Ejecutar(detalle with { Pedido = pedido }, progreso, ct);
+                        ct.ThrowIfCancellationRequested();
+                        await Mostrar(await api.Entregar(id, ct));
+                        return;
+                    }
 
-                foreach (EtapaSimulacion etapa in etapas)
-                {
-                    if (etapa.EstadoEtapa < pedido.Estado) continue;
+                    int inicio = pedido.Estado == Estado.PENDIENTE ? 0 :
+                        etapas.FindIndex(e => e.EstadoEtapa == pedido.Estado);
 
-                    if (etapa.EstadoEtapa != pedido.Estado)
-                        pedido = await api.Preparar(s.Id, etapa.EstadoEtapa, token);
+                    if (inicio < 0)
+                        throw new InvalidOperationException($"El pedido esta {pedido.Estado}.");
 
-                    await Animar(etapa, pedido, detalle, progreso, token);
-                }
+                    foreach (EtapaSimulacion etapa in etapas.Skip(inicio))
+                    {
+                        ct.ThrowIfCancellationRequested();
 
-                token.ThrowIfCancellationRequested();
-                s.Fijar(await api.Preparar(s.Id, Estado.LISTO, token));
+                        if (pedido.Estado != etapa.EstadoEtapa)
+                            pedido = await api.Preparar(id, etapa.EstadoEtapa, ct);
+
+                        await Mostrar(pedido);
+                        await etapa.Ejecutar(detalle, progreso, ct);
+                    }
+
+                    ct.ThrowIfCancellationRequested();
+                    await Mostrar(await api.Preparar(id, Estado.LISTO, ct));
+                }, ct);
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 
             }
             catch (Exception e)
             {
-                await MostrarError(s, e);
+                await Recuperar(sesion, e);
             }
             finally
             {
-                s.Fuente?.Dispose();
-                s.Fuente = null;
-                s.Cambiar();
+                lock (puerta) activos.Remove(id);
+                sesion.Activa = false;
+                sesion.Cambiar();
+                trabajo.Fin.TrySetResult();
+                trabajo.Fuente.Dispose();
             }
-        }
-
-        private Task Animar(
-            EtapaSimulacion etapa,
-            Cabecera pedido,
-            PedidoVista detalle,
-            IProgress<Avance> progreso,
-            CancellationToken token)
-        {
-            return Task.Run(async () =>
-            {
-                var s = Sesion(pedido.IdPedido);
-
-                await MainThread.InvokeOnMainThreadAsync(() =>
-                {
-                    token.ThrowIfCancellationRequested();
-                    s.Fijar(pedido);
-                });
-
-                var datos = new PedidoVista(pedido, detalle.Detalles, detalle.Total);
-                await etapa.Ejecutar(datos, progreso, token);
-            }, token);
         }
 
         public async Task Cancelar(int id)
         {
-            var s = Sesion(id);
-            if (s.Cancelando) return;
+            var sesion = Sesion(id);
+            if (sesion.Cancelando) return;
 
-            s.Cancelando = true;
-            s.Aviso = "";
-            s.Cambiar();
+            sesion.Cancelando = true;
+            sesion.Aviso = "";
+            sesion.Cambiar();
 
             try
             {
-                s.Fuente?.Cancel();                 
-                await s.Tarea;                      
-                s.Fijar(await api.Cancelar(id));    
+                Trabajo? trabajo;
+                lock (puerta) activos.TryGetValue(id, out trabajo);
+
+                if (trabajo is not null)
+                {
+                    trabajo.Fuente.Cancel();
+                    await trabajo.Fin.Task;
+                }
+                sesion.Fijar(await api.Cancelar(id));
+                sesion.Aviso = "";
             }
             catch (Exception e)
             {
-                await MostrarError(s, e);
+                await Recuperar(sesion, e);
             }
             finally
             {
-                s.Cancelando = false;
-                s.Cambiar();
+                sesion.Cancelando = false;
+                sesion.Cambiar();
             }
         }
 
-        private async Task MostrarError(SesionPedido s, Exception e)
+        private async Task Recuperar(SesionPedido sesion, Exception error)
         {
-            s.Aviso = e.Message;
+            sesion.Aviso = error.Message;
 
-            try
-            {
-                var detalle = await api.Detalle(s.Id);
-                s.Fijar(detalle.Pedido);
-            }
-            catch (Exception)
-            {
-                s.Aviso += " Actualiza nuevamente.";
-            }
+            try { sesion.Fijar((await api.Detalle(sesion.Id)).Pedido); }
+            catch (Exception) { sesion.Aviso += " Actualiza nuevamente."; }
+
+            sesion.Cambiar();
         }
     }
 }

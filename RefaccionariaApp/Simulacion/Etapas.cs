@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -7,82 +8,61 @@ namespace RefaccionariaApp.Simulacion
 {
 
     public record Avance(Estado Estado, int Porcentaje, int Restantes);
-    public abstract class EtapaSimulacion
+
+    public abstract class EtapaSimulacion(Estado estado, int inicio, int fin)
     {
-        public Estado EstadoEtapa { get; }
-
-        private readonly int inicio;
-        private readonly int fin;
-
-        protected EtapaSimulacion(Estado estado, int inicio, int fin)
-        {
-            EstadoEtapa = Estado.LISTO;
-            this.inicio = inicio;
-            this.fin = fin;
-        }
-
+        public Estado EstadoEtapa { get; } = estado;
         public abstract int Duracion(PedidoVista pedido);
 
-        public async Task Ejecutar(
-            PedidoVista pedido,
-            IProgress<Avance> progreso,
-            CancellationToken token
-        )
+        public async Task Ejecutar(PedidoVista pedido, IProgress<Avance> progreso,
+                                   CancellationToken ct)
         {
             int segundos = Duracion(pedido);
+            if (segundos < 0) throw new InvalidOperationException("duracion invalida.");
 
-            if (segundos < 0)
+            var reloj = Stopwatch.StartNew();
+
+            while (reloj.Elapsed.TotalSeconds < segundos)
             {
-                throw new InvalidOperationException("La duracion del envio no es valixa");
+                ct.ThrowIfCancellationRequested();
+
+                double t = reloj.Elapsed.TotalSeconds;
+                int porcentaje = inicio + (int)((fin - inicio) * Math.Min(t / segundos, 1));
+                int restantes = Math.Max(0, (int)Math.Ceiling(segundos - t));
+
+                progreso.Report(new(EstadoEtapa, porcentaje, restantes));
+
+                double espera = Math.Clamp(segundos - t, 0.001, 0.2);
+                await Task.Delay(TimeSpan.FromSeconds(espera), ct).ConfigureAwait(false);
             }
 
-            for (int segundo = 0; segundo < segundos; segundo++)
-            {
-                token.ThrowIfCancellationRequested();
-
-                double fraccion = (double)segundo / segundos;
-                int porcentaje = inicio + (int)((fin - inicio) * fraccion);
-
-                progreso.Report(new Avance(EstadoEtapa, porcentaje, segundos - segundo));
-                await Task.Delay(1000, token);
-            }
-
-            token.ThrowIfCancellationRequested();
-            progreso.Report(new Avance(EstadoEtapa, fin, 0));
+            ct.ThrowIfCancellationRequested();
+            progreso.Report(new(EstadoEtapa, fin, 0));
         }
     }
 
-    public class Recoleccion : EtapaSimulacion
+    public sealed class Recoleccion() : EtapaSimulacion(Estado.RECOLECCION, 1, 40)
     {
-
-        public Recoleccion() : base(Estado.RECOLECCION, 1, 40) { }
-        public override int Duracion(PedidoVista pedido) =>
-            (int)Math.Clamp(pedido.Detalles.Sum(linea => (long)linea.Cantidad), 2, 8);
-
-    }
-
-    public class Verificacion : EtapaSimulacion
-    {
-        public Verificacion() : base(Estado.VERIFICACION, 41, 70) { }
-
         public override int Duracion(PedidoVista p) =>
-        2 * Math.Clamp(p.Detalles.Count, 1, 3);
+            (int)Math.Clamp(p.Detalles.Sum(l => (long)l.Cantidad), 2L, 8L);
     }
 
-    public class Empaquetado : EtapaSimulacion
+    public sealed class Verificacion() : EtapaSimulacion(Estado.VERIFICACION, 41, 70)
     {
-        public Empaquetado() : base(Estado.EMPAQUETADO, 71, 99) { }
-
         public override int Duracion(PedidoVista p) =>
-            p.Detalles.Sum(linea => (long)linea.Cantidad) > 4 ? 5 : 3;
+            2 * Math.Clamp(p.Detalles.Count, 1, 3);
     }
 
-    public class Envio : EtapaSimulacion
+    public sealed class Empaquetado() : EtapaSimulacion(Estado.EMPAQUETADO, 71, 99)
     {
-        public Envio() : base(Estado.EN_CAMINO, 0, 99) { }
+        public override int Duracion(PedidoVista p) =>
+            p.Detalles.Sum(l => (long)l.Cantidad) > 4 ? 5 : 3;
+    }
 
+    public sealed class Envio() : EtapaSimulacion(Estado.EN_CAMINO, 0, 99)
+    {
         public override int Duracion(PedidoVista p) =>
             p.Pedido.DuracionEnvioSegundos
-            ?? throw new InvalidOperationException("Falta la duracion del envio");
+            ?? throw new InvalidOperationException("La API no delvio la duracion del envio.");
     }
 }

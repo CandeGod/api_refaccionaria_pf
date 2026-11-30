@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:RefaccionariaApp.ViewModels"
+    xmlns:m="clr-namespace:RefaccionariaApp.Modelos"
+    x:Class="RefaccionariaApp.Vistas.CatalogoPage"
+    x:DataType="vm:CatalogoVM" Title="Catálogo">
+
+    <Grid Padding="12" RowDefinitions="Auto,*,*,Auto" RowSpacing="6">
+        <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="6">
+            <Entry Placeholder="Nombre o código" Text="{Binding Texto}" />
+            <Picker Grid.Column="1" Title="Categoría"
+                    ItemsSource="{Binding Filtros}" SelectedItem="{Binding Filtro}" />
+            <Button Grid.Column="2" Text="Buscar" Command="{Binding Buscar}" />
+        </Grid>
+
+        <CollectionView Grid.Row="1" ItemsSource="{Binding Piezas}"
+                        SelectionMode="Single" SelectedItem="{Binding Seleccion}"
+                        EmptyView="Sin refacciones">
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="m:Pieza">
+                    <VerticalStackLayout Padding="6">
+                        <Label Text="{Binding Titulo}" FontAttributes="Bold" />
+                        <Label Text="{Binding Resumen}" />
+                    </VerticalStackLayout>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <ScrollView Grid.Row="2">
+            <VerticalStackLayout Spacing="4">
+                <Button Text="Nueva refacción" Command="{Binding Nueva}" />
+                <Picker Title="Categoría de la pieza" ItemsSource="{Binding Categorias}"
+                        SelectedItem="{Binding Form.Categoria}" />
+                <Entry Placeholder="Código" Text="{Binding Form.Codigo}" />
+                <Entry Placeholder="Nombre" Text="{Binding Form.Nombre}" />
+                <Entry Placeholder="Marca" Text="{Binding Form.Marca}" />
+                <Entry Placeholder="Descripción" Text="{Binding Form.Descripcion}" />
+                <Entry Placeholder="Precio en MXN" Keyboard="Numeric" Text="{Binding Form.Precio}" />
+                <Entry Placeholder="Existencias" Keyboard="Numeric" Text="{Binding Form.Stock}" />
+                <Grid ColumnDefinitions="*,*">
+                    <Button Text="Guardar" Command="{Binding Guardar}" />
+                    <Button Grid.Column="1" Text="Eliminar" Command="{Binding Eliminar}" />
+                </Grid>
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <Label Grid.Row="3" Text="{Binding Mensaje}" />
+    </Grid>
+</ContentPage>
